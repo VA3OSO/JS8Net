@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>JS8Net</title>
+  <link rel="stylesheet" href="/loader/loader.css">
+</head>
+<body>
+  <!-- The chosen client runs in this frame; the loader sits on top of it. -->
+  <iframe id="client" title="JS8Net client" hidden></iframe>
+
+  <!-- Overlay button over the running client: opens the loader. Drag to move. -->
+  <button id="ov" title="JS8Net loader" aria-label="Open the JS8Net loader" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+
+  <div id="loader">
+    <!-- Intro -->
+    <section id="intro" class="card">
+      <h1>JS8Net</h1>
+      <p id="last" class="sub"></p>
+      <button id="btn-start" class="opt"></button>
+      <button id="btn-load" class="opt">Load new client</button>
+      <button id="btn-manager" class="opt">Theme manager</button>
+      <p id="msg" class="msg" hidden></p>
+      <input id="zip" type="file" accept=".zip,application/zip" hidden>
+    </section>
+
+    <!-- Theme manager -->
+    <section id="manager" hidden>
+      <div class="bar">
+        <h2>Theme manager</h2>
+        <button id="btn-back" class="small">Back</button>
+      </div>
+      <div id="cards" class="cards"></div>
+    </section>
+  </div>
+
+  <script src="/loader/loader.js"></script>
+</body>
+</html>

@@ -24,6 +24,7 @@ import platform
 from pathlib import Path
 from aiohttp import WSMsgType, web
 from core_ctypes import Js8Bridge, default_library_path
+from themes import ThemeStore
 
 log = logging.getLogger("js8server")
 
@@ -249,15 +250,21 @@ def main():
     args = parse_args()
     webroot = Path(args.webroot).resolve()
     srv = Js8NetServer(args)
-    app = web.Application()
+    app = web.Application(client_max_size=210 * 1024 * 1024)  # theme zips
     app.on_startup.append(srv.start_engine)
     app.on_cleanup.append(srv.stop_engine)
     app.router.add_get("/ws", srv.handle_ws)
     app.router.add_get("/api/devices", srv.handle_devices)
     app.router.add_get("/api/config", srv.handle_get_config)
     app.router.add_post("/api/config", srv.handle_post_config)
-    app.router.add_get("/", lambda _req: web.FileResponse(webroot / "index.html"))
-    app.router.add_static("/", path=webroot, show_index=False)
+    # The loader page is served at "/"; the --webroot client becomes the
+    # built-in "default" theme at /themes/default/, beside installed themes.
+    themes = ThemeStore(
+        default_root=webroot,
+        themes_dir=srv.config_path.parent / "themes",
+        loader_root=Path(__file__).resolve().parent.parent / "loader",
+    )
+    themes.setup(app)
     web.run_app(app, host=args.bind, port=args.port, print=None)
 
 
