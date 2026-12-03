@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+if(MSVC)
+  # JS8Core's jsc_map.cpp has more sections than a normal Visual Studio object file allows
+  add_compile_options(/bigobj)
+endif()
 add_subdirectory(JS8Core)
 
 if(WIN32)

@@ -71,7 +71,15 @@ std::string unpack_js8_frame(std::string const& text, int frame_type) {
   std::uint8_t bits3 = 0;
   bool alt = false;
   if (auto hb = vc::unpack_heartbeat_message(text, &kind, &alt, &bits3); hb.size() >= 2) {
-    return hb[0] + ": @HB HEARTBEAT " + hb[1];
+    // As JS8Call's DecodedText: parts are [call, compound part, grid]; the
+    // alt flag marks a CQ, whose wording comes from bits3.
+    static constexpr const char* kCq[] = {"CQ CQ CQ", "CQ DX",    "CQ QRP", "CQ CONTEST",
+                                          "CQ FIELD", "CQ FD",    "CQ CQ",  "CQ"};
+    std::string call = hb[0];
+    if (!hb[1].empty()) call = call.empty() ? hb[1] : call + "/" + hb[1];
+    std::string out = call + ": " + (alt ? std::string("@ALLCALL ") + kCq[bits3 & 7] : "@HB HEARTBEAT");
+    if (hb.size() >= 3 && !hb[2].empty()) out += " " + hb[2];
+    return out;
   }
   kind = 0;
   std::uint16_t num = 0;
@@ -244,6 +252,20 @@ void js8_enumerate_rig_models(js8_rig_model_enum_cb cb, void* user_data) {
   }
 }
 
+// The optional decode budget exists in upstream JS8Core but not in js8core-plus:
+// pass it through when the engine has it, otherwise leave it out.
+extern "C++" {
+template <class C>
+static int decode_budget_of(C const& c) {
+  if constexpr (requires { c.optional_decode_budget_ms; }) return c.optional_decode_budget_ms;
+  else return 0;
+}
+template <class C>
+static void set_decode_budget(C& c, int ms) {
+  if constexpr (requires { c.optional_decode_budget_ms; }) c.optional_decode_budget_ms = ms;
+}
+}  // extern "C++"
+
 js8_bridge_config_t js8_default_config(void) {
   js8core::EngineConfig def{};
   js8_bridge_config_t out{};
@@ -252,7 +274,7 @@ js8_bridge_config_t js8_default_config(void) {
   out.tx_output_rate_hz = def.tx_output_rate_hz;
   out.tx_output_gain = def.tx_output_gain;
   out.tx_output_gain_boost_enabled = def.tx_output_gain_boost_enabled;
-  out.optional_decode_budget_ms = def.optional_decode_budget_ms;
+  out.optional_decode_budget_ms = decode_budget_of(def);
 
   out.enable_audio = false;
   out.audio_in_device = "";
@@ -283,7 +305,7 @@ js8_bridge_t* js8_bridge_create(const js8_bridge_config_t* config,
   cfg.tx_output_rate_hz = eff.tx_output_rate_hz > 0 ? eff.tx_output_rate_hz : 48000;
   cfg.tx_output_gain = eff.tx_output_gain > 0.0f ? eff.tx_output_gain : 1.0f;
   cfg.tx_output_gain_boost_enabled = eff.tx_output_gain_boost_enabled;
-  cfg.optional_decode_budget_ms = eff.optional_decode_budget_ms;
+  set_decode_budget(cfg, eff.optional_decode_budget_ms);
 
   js8_bridge* raw = bridge.get();
 
@@ -306,8 +328,10 @@ js8_bridge_t* js8_bridge_create(const js8_bridge_config_t* config,
           c_ev.mode = item.mode;
           c_ev.drift_ms = item.drift_ms;
           c_ev.capture_drift_ms = item.capture_drift_ms;
-          c_ev.tracking_used = item.tracking_used;
-          c_ev.after_tracked_sic = item.after_tracked_sic;
+          if constexpr (requires { item.tracking_used; item.after_tracked_sic; }) {
+            c_ev.tracking_used = item.tracking_used;
+            c_ev.after_tracked_sic = item.after_tracked_sic;
+          }
           raw->callbacks.on_decoded(raw->user_data, &c_ev);
         }
       } else if constexpr (std::is_same_v<T, js8core::events::Spectrum>) {
@@ -329,9 +353,12 @@ js8_bridge_t* js8_bridge_create(const js8_bridge_config_t* config,
         if (raw->callbacks.on_decode_finished) {
           js8_decode_finished_t c_ev{};
           c_ev.decoded = item.decoded;
-          c_ev.tracked_cancellations = item.tracked_cancellations;
-          c_ev.optional_work_skipped = item.optional_work_skipped;
-          c_ev.canceled = item.canceled;
+          // upstream JS8Core only; js8core-plus leaves these at 0
+          if constexpr (requires { item.tracked_cancellations; item.optional_work_skipped; item.canceled; }) {
+            c_ev.tracked_cancellations = item.tracked_cancellations;
+            c_ev.optional_work_skipped = item.optional_work_skipped;
+            c_ev.canceled = item.canceled;
+          }
           raw->callbacks.on_decode_finished(raw->user_data, &c_ev);
         }
       }
