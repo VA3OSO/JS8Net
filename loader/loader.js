@@ -46,6 +46,7 @@
   function showLoader(view) {
     $("intro").hidden = view !== "intro";
     $("manager").hidden = view !== "manager";
+    $("radio").hidden = view !== "radio";
     $("loader").classList.toggle("over-client", !!running);
     $("loader").hidden = false;
     $("ov").hidden = true;
@@ -92,12 +93,104 @@
     }
   }
 
+  // ---------- Radio: the server's rig and audio settings ----------
+  let rigModels = [];
+
+  function radioMessage(text, isError) {
+    const m = $("r-msg");
+    m.textContent = text;
+    m.classList.toggle("err", !!isError);
+    m.hidden = !text;
+  }
+
+  function renderRigModels(filter, selected) {
+    const q = (filter || "").toLowerCase().trim();
+    const list = q ? rigModels.filter((r) => `${r.id} ${r.mfg} ${r.model}`.toLowerCase().includes(q)) : rigModels;
+    $("r-rig-model").innerHTML = list.map((r) =>
+      `<option value="${r.id}"${r.id === selected ? " selected" : ""}>${esc(r.mfg)} ${esc(r.model)}</option>`).join("");
+  }
+
+  function fillAudio(id, list, current) {
+    $(id).innerHTML = `<option value="">System default</option>` + (list || []).map((d) =>
+      `<option value="${esc(d.name)}"${d.name === current ? " selected" : ""}>${esc(d.name)}</option>`).join("");
+  }
+
+  async function openRadio() {
+    showLoader("radio");
+    radioMessage("Reading the server's settings…");
+    try {
+      const [dr, cr] = await Promise.all([fetch("/api/devices", { cache: "no-store" }), fetch("/api/config", { cache: "no-store" })]);
+      const devs = await dr.json(), cfg = await cr.json();
+      rigModels = devs.rig_models || [];
+      $("r-rig-filter").value = "";
+      renderRigModels("", Number(cfg.rig_model));
+      $("r-ports").innerHTML = (devs.serial_ports || []).map((p) => `<option value="${esc(p)}">`).join("");
+      fillAudio("r-audio-in", devs.audio_in, cfg.audio_in);
+      fillAudio("r-audio-out", devs.audio_out, cfg.audio_out);
+      $("r-enable-rig").checked = !!cfg.enable_rig;
+      $("r-rig-port").value = cfg.rig_port || "";
+      $("r-rig-baud").value = String(cfg.rig_baud || 38400);
+      $("r-enable-audio").checked = !!cfg.enable_audio;
+      radioMessage("");
+    } catch (e) {
+      radioMessage("Could not read the settings from the server.", true);
+    }
+  }
+
+  async function saveRadio(e) {
+    e.preventDefault();
+    radioMessage("Saving… the server restarts its radio connection.");
+    $("r-save").disabled = true;
+    const patch = {
+      enable_rig: $("r-enable-rig").checked,
+      rig_model: Number($("r-rig-model").value || 2),
+      rig_port: $("r-rig-port").value.trim(),
+      rig_baud: Number($("r-rig-baud").value || 38400),
+      enable_audio: $("r-enable-audio").checked,
+      audio_in: $("r-audio-in").value,
+      audio_out: $("r-audio-out").value,
+    };
+    // The server answers the save at once and reports rig or audio failures a moment later on its
+    // live connection, so listen there for a few seconds after saving.
+    const errors = [];
+    let ws = null;
+    try {
+      ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+      ws.onmessage = (m) => { try { const ev = JSON.parse(m.data); if (ev.type === "error") errors.push(ev.message); } catch (_) {} };
+      await new Promise((res) => { ws.onopen = res; ws.onerror = res; setTimeout(res, 2000); });
+    } catch (_) { ws = null; }
+    try {
+      const r = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      const j = await r.json();
+      if (!j.ok) errors.push(j.message);
+      radioMessage("Saved. Checking the radio connection…");
+      await new Promise((res) => setTimeout(res, 3000));
+      // Hamlib errors carry its whole trace; keep the line that names the problem
+      const short = (msg) => {
+        const lines = String(msg || "").split("\n").map((l) => l.trim()).filter(Boolean);
+        const hit = lines.find((l) => /does not exist|denied|timed? ?out|not found|busy|in use/i.test(l));
+        return (hit || lines[lines.length - 1] || "").replace(/^\w+_open:\s*/, "");
+      };
+      const said = [...new Set(errors.map(short))];
+      radioMessage(said.length ? `Saved, but: ${said.join(". ")}` : "Saved. No errors from the server.", said.length > 0);
+    } catch (err) {
+      radioMessage("Not saved: the server did not answer.", true);
+    }
+    if (ws) ws.close();
+    $("r-save").disabled = false;
+  }
+
+  $("r-rig-filter").oninput = () => renderRigModels($("r-rig-filter").value, Number($("r-rig-model").value));
+  $("radio-form").onsubmit = saveRadio;
+
   // ---------- buttons ----------
   $("btn-start").onclick = () => start(lastId());
   $("btn-load").onclick = () => { message(""); $("zip").value = ""; $("zip").click(); };
   $("zip").onchange = () => { const f = $("zip").files[0]; if (f) installZip(f); };
   $("btn-manager").onclick = () => { message(""); showLoader("manager"); };
   $("btn-back").onclick = () => showLoader("intro");
+  $("btn-radio").onclick = () => { message(""); openRadio(); };
+  $("btn-radio-back").onclick = () => showLoader("intro");
   $("cards").onclick = (e) => {
     const card = e.target.closest(".theme");
     if (card) start(card.dataset.id);
