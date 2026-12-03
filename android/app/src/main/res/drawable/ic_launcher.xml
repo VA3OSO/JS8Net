@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon: white radio waves on dark grey -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF2B2B2B" android:pathData="M4,0h16a4,4 0,0 1,4 4v16a4,4 0,0 1,-4 4h-16a4,4 0,0 1,-4 -4v-16a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,10.5a1.5,1.5 0,1 1,0 3a1.5,1.5 0,1 1,0 -3zM8.4,8.4l1.06,1.06a3.6,3.6 0,0 0,0 5.08l-1.06,1.06a5.1,5.1 0,0 1,0 -7.2zM15.6,8.4a5.1,5.1 0,0 1,0 7.2l-1.06,-1.06a3.6,3.6 0,0 0,0 -5.08zM6.2,6.2l1.06,1.06a6.7,6.7 0,0 0,0 9.48l-1.06,1.06a8.2,8.2 0,0 1,0 -11.6zM17.8,6.2a8.2,8.2 0,0 1,0 11.6l-1.06,-1.06a6.7,6.7 0,0 0,0 -9.48z" />
+</vector>

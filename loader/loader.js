@@ -168,7 +168,7 @@
       // Hamlib errors carry its whole trace; keep the line that names the problem
       const short = (msg) => {
         const lines = String(msg || "").split("\n").map((l) => l.trim()).filter(Boolean);
-        const hit = lines.find((l) => /does not exist|denied|timed? ?out|not found|busy|in use/i.test(l));
+        const hit = lines.find((l) => !/lookup/i.test(l) && /does not exist|denied|refused|timed? ?out|not found|busy|in use/i.test(l));
         return (hit || lines[lines.length - 1] || "").replace(/^\w+_open:\s*/, "");
       };
       const said = [...new Set(errors.map(short))];
