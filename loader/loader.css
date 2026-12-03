@@ -33,8 +33,8 @@ button:hover { background: #f3f2ee; }
 .theme:hover { border-color: #8a887f; background: #fff; }
 .theme.current { border: 2px solid #378add; }
 .shots { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; background: #f1efe8; }
-.shots img { flex: 0 0 100%; width: 100%; aspect-ratio: 16 / 10; object-fit: cover;
-  object-position: top left; scroll-snap-align: start; display: block; }
+.shots img { flex: 0 0 100%; width: 100%; aspect-ratio: 16 / 10; object-fit: contain;
+  scroll-snap-align: start; display: block; }
 .noshot { aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center;
   color: #888780; font-size: 12px; background: #f1efe8; }
 .info { padding: 8px 12px 10px; }
