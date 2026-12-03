@@ -20,6 +20,7 @@ import asyncio
 import glob
 import json
 import logging
+import platform
 from pathlib import Path
 from aiohttp import WSMsgType, web
 from core_ctypes import Js8Bridge, default_library_path
@@ -27,7 +28,27 @@ from core_ctypes import Js8Bridge, default_library_path
 log = logging.getLogger("js8server")
 
 
+def list_windows_com_ports() -> list[str]:
+    # Windows keeps the current COM ports in the registry; no extra package needed.
+    import winreg
+    ports = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DEVICEMAP\SERIALCOMM") as key:
+            i = 0
+            while True:
+                try:
+                    ports.append(winreg.EnumValue(key, i)[1])
+                except OSError:
+                    break
+                i += 1
+    except OSError:
+        pass
+    return sorted(ports, key=lambda p: (len(p), p))
+
+
 def list_serial_ports() -> list[str]:
+    if platform.system() == "Windows":
+        return ["127.0.0.1:4532"] + list_windows_com_ports()
     ports = sorted(glob.glob("/dev/serial/by-id/*"))
     if not ports:
         ports = sorted(glob.glob("/dev/cu.*") + glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))

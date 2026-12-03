@@ -130,6 +130,10 @@ class Js8TxMessage(ctypes.Structure):
 
 
 def default_library_path() -> Path:
+    if platform.system() == "Windows":
+        # Visual Studio puts the DLL in build\Release, with no "lib" prefix.
+        # The Hamlib DLLs are copied beside it by the build.
+        return Path(__file__).resolve().parent.parent / "build" / "Release" / "js8bridge.dll"
     ext = ".dylib" if platform.system() == "Darwin" else ".so"
     for base in (Path(__file__).resolve().parent.parent / "build", Path("/usr/lib/js8net")):
         cand = base / f"libjs8bridge{ext}"

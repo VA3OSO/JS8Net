@@ -79,9 +79,13 @@ public:
       return false;
     }
 
-    std::strncpy(rig_->state.rigport.pathname, cfg_.port.c_str(), HAMLIB_FILPATHLEN - 1);
-    rig_->state.rigport.pathname[HAMLIB_FILPATHLEN - 1] = '\0';
-    if (cfg_.baud_rate > 0) rig_->state.rigport.parm.serial.rate = cfg_.baud_rate;
+    // Set port and speed through Hamlib's config calls rather than writing
+    // into its structs, so this works whichever compiler built the Hamlib DLL.
+    if (!cfg_.port.empty())
+      rig_set_conf(rig_, rig_token_lookup(rig_, "rig_pathname"), cfg_.port.c_str());
+    if (cfg_.baud_rate > 0)
+      rig_set_conf(rig_, rig_token_lookup(rig_, "serial_speed"),
+                   std::to_string(cfg_.baud_rate).c_str());
 
     const int rc = rig_open(rig_);
     if (rc != RIG_OK) {
