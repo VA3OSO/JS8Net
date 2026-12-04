@@ -213,6 +213,16 @@ class Js8NetServer:
         await self.broadcast({"type": "config", "config": self.cfg})
         return web.json_response({"ok": ok, "message": msg, "config": self.cfg})
 
+    async def handle_restart_radio(self, _request: web.Request) -> web.Response:
+        """Restarts the audio and the rig link with the saved settings. Settings and clients stay."""
+        if self.station and self.station.current:
+            self.station.current["cut"] = True   # a send in progress is cut off by the restart
+        log.info("Restart radio requested")
+        ok, msg = await self.apply_engine_config()
+        if not ok:
+            log.error("Restart radio failed: %s", msg)
+        return web.json_response({"ok": ok, "message": msg})
+
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
         # compress=False: aiohttp 3.14 with the ping and compression both on rejects a browser's first
         # message after a ping ("non-zero reserved bits") and drops the client
@@ -304,6 +314,7 @@ def main():
     app.router.add_get("/api/devices", srv.handle_devices)
     app.router.add_get("/api/config", srv.handle_get_config)
     app.router.add_post("/api/config", srv.handle_post_config)
+    app.router.add_post("/api/restart_radio", srv.handle_restart_radio)
     # The loader page is served at "/"; the --webroot client becomes the
     # built-in "default" theme at /themes/default/, beside installed themes.
     themes = ThemeStore(

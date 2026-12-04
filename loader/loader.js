@@ -229,6 +229,20 @@
 
   $("settings-form").onsubmit = saveSettings;
 
+  // Restart radio: the server stops and starts the audio and the rig link with the saved settings.
+  $("s-restart").onclick = async () => {
+    $("s-restart").disabled = true;
+    settingsMessage("Restarting the radio…");
+    try {
+      const res = await (await fetch("/api/restart_radio", { method: "POST" })).json();
+      if (res.ok) settingsMessage("Radio restarted.");
+      else settingsMessage(`Radio did not restart: ${res.message}`, true);
+    } catch {
+      settingsMessage("Radio did not restart: the server did not answer.", true);
+    }
+    $("s-restart").disabled = false;
+  };
+
   // ---------- buttons ----------
   $("btn-start").onclick = () => start(lastId());
   $("btn-load").onclick = () => { message(""); $("zip").value = ""; $("zip").click(); };
