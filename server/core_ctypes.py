@@ -357,6 +357,9 @@ class Js8Bridge:
         if self._handle:
             self.lib.js8_bridge_stop_transmit(self._handle)
 
+    def is_transmitting(self) -> bool:
+        return bool(self._handle and self.lib.js8_bridge_is_transmitting(self._handle))
+
     def set_frequency(self, frequency_hz: int):
         if self._handle and frequency_hz > 0:
             self.lib.js8_bridge_set_frequency(self._handle, int(frequency_hz))

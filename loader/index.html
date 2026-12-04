@@ -24,6 +24,7 @@
       <button id="btn-load" class="opt">Load new client</button>
       <button id="btn-manager" class="opt">Theme manager</button>
       <button id="btn-radio" class="opt">Radio</button>
+      <button id="btn-settings" class="opt">Settings</button>
       <p id="msg" class="msg" hidden></p>
       <input id="zip" type="file" accept=".zip,application/zip" hidden>
     </section>
@@ -68,6 +69,36 @@
 
         <button type="submit" id="r-save" class="opt">Save</button>
         <p id="r-msg" class="msg" hidden></p>
+      </form>
+    </section>
+
+    <!-- Settings: the station, kept by the server (every client uses these) -->
+    <section id="settings" class="card wide" hidden>
+      <div class="bar">
+        <h2>Settings</h2>
+        <button id="btn-settings-back" class="small">Back</button>
+      </div>
+      <form id="settings-form" class="form">
+        <h3>Station</h3>
+        <label for="s-callsign">My Callsign</label>
+        <input id="s-callsign" class="caps" placeholder="VA3OSO" autocomplete="off">
+        <label for="s-grid">My Maidenhead Grid Locator</label>
+        <input id="s-grid" class="caps" placeholder="EN94 or EN94MN" autocomplete="off">
+        <label for="s-groups">Callsign Groups (comma separated)</label>
+        <input id="s-groups" class="caps" placeholder="@GROUP1, ..." autocomplete="off">
+
+        <h3>Station Messages</h3>
+        <label for="s-cq">CQ Message</label>
+        <input id="s-cq" class="caps" autocomplete="off">
+        <label for="s-reply">Reply Message</label>
+        <input id="s-reply" class="caps" autocomplete="off">
+        <label for="s-info">Station Info (Rig, Antenna, Location, etc)</label>
+        <input id="s-info" class="caps" autocomplete="off">
+        <label for="s-status">Station Status (Weather, Idle Time, Version, etc)</label>
+        <input id="s-status" class="caps" autocomplete="off">
+
+        <button type="submit" id="s-save" class="opt">Save</button>
+        <p id="s-msg" class="msg" hidden></p>
       </form>
     </section>
   </div>

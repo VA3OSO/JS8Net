@@ -24,6 +24,7 @@ import platform
 from pathlib import Path
 from aiohttp import WSMsgType, web
 from core_ctypes import Js8Bridge, default_library_path
+from station import RADIO_KEYS, Station
 from themes import ThemeStore
 
 log = logging.getLogger("js8server")
@@ -67,6 +68,7 @@ class Js8NetServer:
         self.latest_rig: dict = {"online": False, "rx_frequency": 0, "mode": "UNK", "ptt": False}
         self.max_history = 100
         self.cfg = self._load_config()
+        self.station: Station | None = None
 
     def _load_config(self) -> dict:
         defaults = {
@@ -118,18 +120,42 @@ class Js8NetServer:
                  self.cfg["rig_model"], self.cfg["rig_port"])
         return True, "OK"
 
+    def _station_transmit(self, text: str, offset_hz: float, submode: int) -> bool:
+        """The station's own sends (automatic replies, heartbeats, mailbox delivery)."""
+        return self.bridge.transmit_message(text=text, my_call=self.cfg["callsign"], my_grid=self.cfg["grid"],
+                                            selected_call="", submode=submode, audio_freq_hz=offset_hz)
+
     async def start_engine(self, app: web.Application):
         self.queue = asyncio.Queue()
         ok, msg = await self.apply_engine_config()
         if not ok:
             log.error("Initial engine start warning: %s", msg)
         app["broadcaster"] = asyncio.create_task(self._broadcast_loop())
+        self.station = Station(self.cfg, self._save_config, self._station_transmit,
+                               self.bridge.is_transmitting, self.broadcast)
+        self._save_config()   # writes the station settings' defaults the first time
+        self.station.start()
 
     async def stop_engine(self, app: web.Application):
         task = app.get("broadcaster")
         if task:
             task.cancel()
+        if self.station:
+            await self.station.stop()
         self.bridge.stop()
+
+    async def broadcast(self, event: dict):
+        if not self.clients:
+            return
+        payload = json.dumps(event)
+        stale = []
+        for ws in self.clients:
+            try:
+                await ws.send_str(payload)
+            except Exception:
+                stale.append(ws)
+        for ws in stale:
+            self.clients.discard(ws)
 
     async def _broadcast_loop(self):
         while True:
@@ -144,17 +170,12 @@ class Js8NetServer:
                 self.recent_decodes.append(event)
                 if len(self.recent_decodes) > self.max_history:
                     self.recent_decodes.pop(0)
-            if not self.clients:
-                continue
-            payload = json.dumps(event)
-            stale = []
-            for ws in self.clients:
-                try:
-                    await ws.send_str(payload)
-                except Exception:
-                    stale.append(ws)
-            for ws in stale:
-                self.clients.discard(ws)
+                if self.station:
+                    try:
+                        self.station.on_decoded(event)
+                    except Exception:
+                        log.exception("station could not handle a decode")
+            await self.broadcast(event)
 
     async def handle_devices(self, _request: web.Request) -> web.Response:
         return web.json_response({
@@ -168,16 +189,34 @@ class Js8NetServer:
         return web.json_response(self.cfg)
 
     async def handle_post_config(self, request: web.Request) -> web.Response:
+        """Saves the settings sent. Only a change to the radio (rig or audio) restarts the engine;
+        station settings take effect at once. "options" is merged key by key."""
         data = await request.json()
+        changed = set()
         for key in self.cfg:
-            if key in data:
-                self.cfg[key] = data[key]
+            if key not in data:
+                continue
+            value = data[key]
+            if key in ("callsign", "grid"):
+                value = str(value or "").strip().upper()
+            if key == "options" and isinstance(value, dict):
+                value = {**(self.cfg.get("options") or {}), **value}
+            if value != self.cfg[key]:
+                self.cfg[key] = value
+                changed.add(key)
         self._save_config()
-        ok, msg = await self.apply_engine_config()
+        ok, msg = True, "OK"
+        if changed & set(RADIO_KEYS):
+            ok, msg = await self.apply_engine_config()
+        if self.station:
+            self.station.config_changed(changed)
+        await self.broadcast({"type": "config", "config": self.cfg})
         return web.json_response({"ok": ok, "message": msg, "config": self.cfg})
 
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
-        ws = web.WebSocketResponse(heartbeat=20.0)
+        # compress=False: aiohttp 3.14 with the ping and compression both on rejects a browser's first
+        # message after a ping ("non-zero reserved bits") and drops the client
+        ws = web.WebSocketResponse(heartbeat=20.0, compress=False)
         await ws.prepare(request)
         self.clients.add(ws)
         await ws.send_str(json.dumps({
@@ -187,6 +226,7 @@ class Js8NetServer:
             "submodes": self.cfg["submodes"],
             "history": self.recent_decodes,
             "rig": self.latest_rig,
+            **(self.station.hello() if self.station else {}),
         }))
         try:
             async for msg in ws:
@@ -201,7 +241,12 @@ class Js8NetServer:
             cmd = json.loads(raw)
         except json.JSONDecodeError:
             return
-        if cmd.get("cmd") == "tx":
+        if cmd.get("cmd") == "relay" and self.station:
+            ok = await self.station.client_relay(cmd.get("ev") or {})
+            await ws.send_str(json.dumps({"type": "relay_ack", "ok": ok, "t": (cmd.get("ev") or {}).get("t")}))
+        elif cmd.get("cmd") == "tx":
+            if self.station:
+                self.station.client_sent(cmd.get("text", ""))
             ok = self.bridge.transmit_message(
                 text=cmd.get("text", ""),
                 my_call=cmd.get("my_call") or self.cfg["callsign"],
@@ -212,6 +257,8 @@ class Js8NetServer:
             )
             await ws.send_str(json.dumps({"type": "tx_ack", "ok": ok}))
         elif cmd.get("cmd") == "stop_tx":
+            if self.station and self.station.current is not None:
+                self.station.current["cut"] = True   # an automatic send stopped by the client
             self.bridge.stop_transmit()
         elif cmd.get("cmd") == "set_freq":
             self.bridge.set_frequency(int(cmd.get("frequency_hz", 0)))

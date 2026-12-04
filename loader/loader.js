@@ -47,6 +47,7 @@
     $("intro").hidden = view !== "intro";
     $("manager").hidden = view !== "manager";
     $("radio").hidden = view !== "radio";
+    $("settings").hidden = view !== "settings";
     $("loader").classList.toggle("over-client", !!running);
     $("loader").hidden = false;
     $("ov").hidden = true;
@@ -183,6 +184,51 @@
   $("r-rig-filter").oninput = () => renderRigModels($("r-rig-filter").value, Number($("r-rig-model").value));
   $("radio-form").onsubmit = saveRadio;
 
+  // ---------- Settings: the station (callsign, grid, groups, messages), kept by the server ----------
+  // Saving these does not restart the radio.
+  const STATION_FIELDS = { "s-callsign": "callsign", "s-grid": "grid", "s-groups": "groups", "s-cq": "cq_message",
+    "s-reply": "reply_message", "s-info": "station_info", "s-status": "station_status" };
+
+  function settingsMessage(text, isError) {
+    const m = $("s-msg");
+    m.textContent = text;
+    m.classList.toggle("err", !!isError);
+    m.hidden = !text;
+  }
+
+  async function openSettings() {
+    showLoader("settings");
+    settingsMessage("Reading the server's settings…");
+    try {
+      const cfg = await (await fetch("/api/config", { cache: "no-store" })).json();
+      for (const [id, key] of Object.entries(STATION_FIELDS)) $(id).value = cfg[key] ?? "";
+      settingsMessage("");
+    } catch (e) {
+      settingsMessage("Could not read the settings from the server.", true);
+    }
+  }
+
+  async function saveSettings(e) {
+    e.preventDefault();
+    const patch = {};
+    for (const [id, key] of Object.entries(STATION_FIELDS)) patch[key] = $(id).value.trim().toUpperCase();
+    if (!/^[A-Z0-9/]{3,12}$/.test(patch.callsign) || !/[0-9]/.test(patch.callsign) || !/[A-Z]/.test(patch.callsign))
+      return settingsMessage("My Callsign must be like VA3OSO.", true);
+    if (!/^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(patch.grid))
+      return settingsMessage("My Maidenhead Grid Locator must be 4 or 6 characters, like EN94 or EN94MN.", true);
+    $("s-save").disabled = true;
+    settingsMessage("Saving…");
+    try {
+      const j = await (await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })).json();
+      settingsMessage(j.ok ? "Saved." : `Not saved: ${j.message}`, !j.ok);
+    } catch (err) {
+      settingsMessage("Not saved: the server did not answer.", true);
+    }
+    $("s-save").disabled = false;
+  }
+
+  $("settings-form").onsubmit = saveSettings;
+
   // ---------- buttons ----------
   $("btn-start").onclick = () => start(lastId());
   $("btn-load").onclick = () => { message(""); $("zip").value = ""; $("zip").click(); };
@@ -191,6 +237,8 @@
   $("btn-back").onclick = () => showLoader("intro");
   $("btn-radio").onclick = () => { message(""); openRadio(); };
   $("btn-radio-back").onclick = () => showLoader("intro");
+  $("btn-settings").onclick = () => { message(""); openSettings(); };
+  $("btn-settings-back").onclick = () => showLoader("intro");
   $("cards").onclick = (e) => {
     const card = e.target.closest(".theme");
     if (card) start(card.dataset.id);

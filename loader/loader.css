@@ -25,12 +25,14 @@ button:hover { background: #f3f2ee; }
 /* Radio settings */
 .card.wide { width: min(420px, 100%); text-align: left; align-self: flex-start; }
 .card[hidden] { display: none; }
-#radio-form h3 { margin: 14px 0 4px; font-size: 14px; font-weight: 600; }
-#radio-form label { display: block; margin: 8px 0 2px; font-size: 12px; color: #5f5e5a; }
+#radio-form h3, #settings-form h3 { margin: 14px 0 4px; font-size: 14px; font-weight: 600; }
+#radio-form label, #settings-form label { display: block; margin: 8px 0 2px; font-size: 12px; color: #5f5e5a; }
 #radio-form label.row { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1f1f1e; }
-#radio-form input:not([type=checkbox]), #radio-form select { width: 100%; font: inherit; padding: 6px 8px;
+#radio-form input:not([type=checkbox]), #radio-form select, #settings-form input { width: 100%; font: inherit; padding: 6px 8px;
   border: 1px solid #c9c7bf; border-radius: 8px; background: #fff; }
-#radio-form .opt { margin-top: 16px; }
+#radio-form .opt, #settings-form .opt { margin-top: 16px; }
+#settings-form input.caps { text-transform: uppercase; }
+#settings-form input.caps::placeholder { text-transform: none; }
 
 /* Theme manager */
 #manager { width: min(900px, 100%); align-self: flex-start; }
